@@ -201,22 +201,26 @@
     <div class="login-card">
       <h2>Análise de Férias</h2>
       <p class="muted" style="margin-top:0;">Prefeitura Municipal de Ilhéus — Acesso Restrito</p>
-      <label class="muted">E-mail</label>
-      <input id="loginEmail" type="email" placeholder="seu.email@ilheus.ba.gov.br" />
-      <label class="muted">Senha</label>
-      <input id="loginPass" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitAuth()" />
-      <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <button type="button" id="tabAuthLogin" style="flex:1;padding:6px;" onclick="switchAuthMode('login')">Entrar</button>
-        <button type="button" id="tabAuthSignup" class="secondary" style="flex:1;padding:6px;" onclick="switchAuthMode('signup')">Criar conta</button>
-      </div>
+
       <div id="signupNameWrap" style="display:none;">
         <label class="muted">Nome / Matrícula (opcional)</label>
         <input id="loginName" type="text" placeholder="Ex.: Elisângela — RH" />
       </div>
-      <button type="button" id="btnAuthSubmit" style="width:100%;margin-top:4px;" onclick="submitAuth()">Entrar</button>
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        <button type="button" class="secondary" style="flex:1;font-size:.84rem;" onclick="doResetPassword()">Esqueci a senha</button>
-        <button type="button" class="secondary" style="flex:1;font-size:.84rem;" onclick="enterLocalMode()">Modo local</button>
+
+      <label class="muted">E-mail</label>
+      <input id="loginEmail" type="email" placeholder="seu.email@ilheus.ba.gov.br" />
+      <label class="muted">Senha</label>
+      <input id="loginPass" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitAuth()" />
+
+      <button type="button" id="btnAuthSubmit" style="width:100%;margin-top:6px;" onclick="submitAuth()">Entrar</button>
+
+      <div style="text-align:center;margin-top:12px;font-size:.86rem;">
+        <a href="#" id="toggleAuthLink" style="color:var(--primary);font-weight:600;text-decoration:none;" onclick="event.preventDefault();switchAuthMode(authMode==='login'?'signup':'login')">Não tem conta? Criar acesso</a>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="secondary" style="flex:1;font-size:.82rem;" onclick="doResetPassword()">Esqueci a senha</button>
+        <button type="button" class="secondary" style="flex:1;font-size:.82rem;" onclick="enterLocalMode()">Modo local</button>
       </div>
       <p id="loginErr" style="color:#991b1b;font-size:.82rem;margin:10px 0 0;"></p>
       <p id="loginOk" style="color:#0f5132;font-size:.82rem;margin:6px 0 0;"></p>
