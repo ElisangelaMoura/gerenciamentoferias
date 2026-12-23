@@ -197,7 +197,7 @@
   </style>
 </head>
 <body>
-  <div id="loginOverlay" class="login-overlay no-print" style="display:none;">
+ <div id="loginOverlay" class="login-overlay no-print" style="display:none;">
     <div class="login-card">
       <h2>Análise de Férias</h2>
       <p class="muted" style="margin-top:0;">Prefeitura Municipal de Ilhéus — Acesso Restrito</p>
@@ -209,23 +209,25 @@
 
       <label class="muted">E-mail</label>
       <input id="loginEmail" type="email" placeholder="seu.email@ilheus.ba.gov.br" />
+
       <label class="muted">Senha</label>
       <input id="loginPass" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitAuth()" />
 
       <button type="button" id="btnAuthSubmit" style="width:100%;margin-top:6px;" onclick="submitAuth()">Entrar</button>
 
-      <div style="text-align:center;margin-top:12px;font-size:.86rem;">
-        <a href="#" id="toggleAuthLink" style="color:var(--primary);font-weight:600;text-decoration:none;" onclick="event.preventDefault();switchAuthMode(authMode==='login'?'signup':'login')">Não tem conta? Criar acesso</a>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button type="button" class="secondary" style="flex:1;font-size:.84rem;" onclick="doResetPassword()">Esqueci minha senha</button>
+        <button type="button" class="secondary" id="btnToggleSignup" style="flex:1;font-size:.84rem;" onclick="switchAuthMode(authMode==='login'?'signup':'login')">Criar conta</button>
       </div>
 
-      <div style="display:flex;gap:8px;margin-top:12px;">
-        <button type="button" class="secondary" style="flex:1;font-size:.82rem;" onclick="doResetPassword()">Esqueci a senha</button>
-        <button type="button" class="secondary" style="flex:1;font-size:.82rem;" onclick="enterLocalMode()">Modo local</button>
+      <div style="text-align:center;margin-top:10px;">
+        <a href="#" style="font-size:.8rem;color:var(--muted);text-decoration:underline;" onclick="event.preventDefault();enterLocalMode()">Usar modo local (sem nuvem)</a>
       </div>
+
       <p id="loginErr" style="color:#991b1b;font-size:.82rem;margin:10px 0 0;"></p>
       <p id="loginOk" style="color:#0f5132;font-size:.82rem;margin:6px 0 0;"></p>
     </div>
-  </div>
+  </div>  
   <header class="topbar">
     <div>
       <h1>Análise e Ajuste de Férias — Prefeitura Municipal de Ilhéus</h1>
