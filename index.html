@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Análise de Férias — Prefeitura Municipal de Ilhéus</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Firebase Compat SDK (Auth + Firestore) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f5;
+      --card: #ffffff;
+      --ink: #17211b;
+      --muted: #5a6860;
+      --primary: #006129;
+      --primary-dark: #08340d;
+      --accent: #80c6a6;
+      --warn-bg: #fff7e6;
+      --warn-bd: #e0a82e;
+      --warn-ink: #7a5200;
+      --danger-bg: #fdecec;
+      --danger-ink: #991b1b;
+      --ok-bg: #e8f6ee;
+      --ok-ink: #0f5132;
+      --line: #d9e2dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    header.topbar {
+      position: relative;
+      z-index: 30;
+      background: linear-gradient(90deg, var(--primary-dark), var(--primary));
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      isolation: isolate;
+    }
+    header.topbar > :not(div):not(nav):not(.controls) {
+      display: none !important;
+    }
+    header.topbar h1 { margin: 0; font-size: 1.05rem; }
+    header.topbar small { opacity: .88; display: block; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button, textarea {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      background: #fff;
+      color: var(--ink);
+    }
+    button {
+      cursor: pointer;
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    button.secondary { background: #fff; color: var(--ink); border-color: var(--line); }
+    button.ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+    .container { max-width: 1280px; margin: 0 auto; padding: 16px; }
+    .sticky-server {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--primary);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.06);
+    }
+    .vinculos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .vinculo-chip {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #fafcfb;
+      font-size: .88rem;
+    }
+    .stepper {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .stepper button.active {
+      background: var(--primary-dark);
+      outline: 2px solid var(--accent);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+    .alert-warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-bd);
+      color: var(--warn-ink);
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: .92rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: top; }
+    th { background: #f0f5f2; font-weight: 700; }
+    tr.pending-return { background: var(--warn-bg); }
+    tr.dup-row { background: var(--danger-bg); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: .76rem;
+      font-weight: 700;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok-ink); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-ink); }
+    .b-dup { background: var(--danger-bg); color: var(--danger-ink); }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .muted { color: var(--muted); font-size: .85rem; }
+    .memorial { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; color: var(--muted); }
+    @media print {
+      header.topbar, .stepper, .no-print { display: none !important; }
+      body { background: #fff; }
+      .sticky-server { position: static; box-shadow: none; }
+    }
+
+    .login-overlay {
+      position: fixed; inset: 0; z-index: 100;
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .login-card {
+      background: #fff; color: var(--ink); border-radius: 14px;
+      padding: 28px 24px; width: 100%; max-width: 400px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.25);
+    }
+    .login-card h2 { margin: 0 0 6px; color: var(--primary-dark); }
+    .login-card input { width: 100%; margin-bottom: 10px; }
+    .save-status {
+      font-size: .78rem; padding: 4px 10px; border-radius: 999px;
+      background: rgba(255,255,255,.16); color: #fff; white-space: nowrap;
+    }
+    .print-only { display: none; }
+    @page { size: A4 portrait; margin: 12mm; }
+    @media print {
+      header.topbar, .stepper, .no-print, .login-overlay { display: none !important; }
+      body { background: #fff !important; color: #000 !important; font-size: 10pt; }
+      .container { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+      .sticky-server {
+        position: static !important; box-shadow: none !important;
+        border: 1px solid #999 !important; border-left: 4px solid #006129 !important;
+        margin-bottom: 10px !important; padding: 8px 12px !important;
+      }
+      .card {
+        border: 1px solid #ccc !important; box-shadow: none !important;
+        padding: 10px !important; margin-bottom: 10px !important;
+        break-inside: avoid;
+      }
+      table { font-size: 8.5pt !important; width: 100% !important; }
+      th, td { padding: 4px 5px !important; border-bottom: 1px solid #ddd !important; }
+      tr { break-inside: avoid; }
+      .print-only { display: block !important; }
+      .print-header {
+        border-bottom: 2px solid #006129; padding-bottom: 8px; margin-bottom: 10px;
+        display: flex; justify-content: space-between; align-items: flex-end;
+      }
+      .print-footer {
+        margin-top: 24px; display: flex; justify-content: space-between; gap: 24px;
+        font-size: 8.5pt; color: #333;
+      }
+      .sig-line { flex: 1; border-top: 1px solid #333; padding-top: 4px; text-align: center; }
+      .badge { border: 1px solid #bbb !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="loginOverlay" class="login-overlay no-print" style="display:none;">
+    <div class="login-card">
+      <h2>Análise de Férias</h2>
+      <p class="muted" style="margin-top:0;">Prefeitura Municipal de Ilhéus — Acesso Restrito</p>
+      <label class="muted">E-mail</label>
+      <input id="loginEmail" type="email" placeholder="seu.email@ilheus.ba.gov.br" />
+      <label class="muted">Senha</label>
+      <input id="loginPass" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter') submitAuth()" />
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <button type="button" id="tabAuthLogin" style="flex:1;padding:6px;" onclick="switchAuthMode('login')">Entrar</button>
+        <button type="button" id="tabAuthSignup" class="secondary" style="flex:1;padding:6px;" onclick="switchAuthMode('signup')">Criar conta</button>
+      </div>
+      <div id="signupNameWrap" style="display:none;">
+        <label class="muted">Nome / Matrícula (opcional)</label>
+        <input id="loginName" type="text" placeholder="Ex.: Elisângela — RH" />
+      </div>
+      <button type="button" id="btnAuthSubmit" style="width:100%;margin-top:4px;" onclick="submitAuth()">Entrar</button>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" class="secondary" style="flex:1;font-size:.84rem;" onclick="doResetPassword()">Esqueci a senha</button>
+        <button type="button" class="secondary" style="flex:1;font-size:.84rem;" onclick="enterLocalMode()">Modo local</button>
+      </div>
+      <p id="loginErr" style="color:#991b1b;font-size:.82rem;margin:10px 0 0;"></p>
+      <p id="loginOk" style="color:#0f5132;font-size:.82rem;margin:6px 0 0;"></p>
+    </div>
+  </div>
+  <header class="topbar">
+    <div>
+      <h1>Análise e Ajuste de Férias — Prefeitura Municipal de Ilhéus</h1>
+      <small>Fluxo em 5 etapas • Regra dos 365 dias • Datas formatadas e motivo completo</small>
+    </div>
+    <div class="controls no-print">
+      <input id="cpfSearch" placeholder="Buscar CPF (ex.: 960.317.785-72)" />
+      <button onclick="searchCpf()">Pesquisar</button>
+      <select id="quickServer" onchange="selectServer(this.value)">
+        <option value="960.317.785-72">Alvina Silva (2 contratos)</option>
+        <option value="018.415.955-51">Matheus Pereira (Vacância)</option>
+      </select>
+      <label class="ghost" style="padding:6px 10px;border-radius:8px;cursor:pointer;">
+        Upload .xlsx
+        <input type="file" id="xlsxInput" accept=".xlsx,.xls" style="display:none" onchange="handleXlsx(event)" />
+      </label>
+      <span id="saveStatus" class="save-status no-print">Salvo localmente</span>
+      <button class="ghost" onclick="imprimirCasamentoFinal()">Imprimir / PDF</button>
+      <button id="btnLogout" class="ghost" style="display:none;" onclick="doLogout()">Sair</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="print-only print-header">
+      <div>
+        <strong style="font-size:12pt;color:#006129;">PREFEITURA MUNICIPAL DE ILHÉUS</strong><br/>
+        <span style="font-size:9pt;">Secretaria Municipal de Gestão — Recursos Humanos • Relatório de Casamento Final de Férias</span>
+      </div>
+      <div style="text-align:right;font-size:8pt;color:#444;">
+        Emissão: <span id="printTimestamp"></span><br/>
+        Responsável: <span id="printUserEmail">Modo local</span>
+      </div>
+    </div>
+    <section id="stickyServer" class="sticky-server">Carregando servidor...</section>
+
+    <nav class="stepper no-print">
+      <button id="tab-1" class="active" onclick="setStep(1)">1. Matrículas &amp; Vínculos</button>
+      <button id="tab-2" class="secondary" onclick="setStep(2)">2. Afastamentos &amp; Períodos (365d)</button>
+      <button id="tab-3" class="secondary" onclick="setStep(3)">3. Verbas Cronológicas (Todas)</button>
+      <button id="tab-4" class="secondary" onclick="setStep(4)">4. Concessões Manuais (Mês/Ano)</button>
+      <button id="tab-5" class="secondary" onclick="setStep(5)">5. Casamento Final</button>
+    </nav>
+
+    <section id="stepContent"></section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'ilheus_ferias_v20';
+
+    // === CONFIGURAÇÃO DO FIREBASE (cole aqui as chaves do seu projeto Firebase) ===
+    const FIREBASE_CONFIG = {
+      apiKey: "COLE_SUA_API_KEY",
+      authDomain: "COLE_SEU_PROJETO.firebaseapp.com",
+      projectId: "COLE_SEU_PROJETO",
+      storageBucket: "COLE_SEU_PROJETO.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:000000000000"
+    };
+    const isFirebaseConfigured = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith("COLE_");
+    let fbAuth = null, fbDb = null, currentUser = null, cloudSaveTimer = null;
+
+    function setSaveBadge(txt) {
+      const el = document.getElementById("saveStatus");
+      if (el) el.textContent = txt;
+    }
+
+    function initFirebase() {
+      if (!isFirebaseConfigured || typeof firebase === "undefined") {
+        setSaveBadge("Salvo localmente");
+        return;
+      }
+      firebase.initializeApp(FIREBASE_CONFIG);
+      fbAuth = firebase.auth();
+      fbDb = firebase.firestore();
+      fbAuth.onAuthStateChanged(async (user) => {
+        currentUser = user;
+        const overlay = document.getElementById("loginOverlay");
+        const btnLogout = document.getElementById("btnLogout");
+        if (user) {
+          overlay.style.display = "none";
+          btnLogout.style.display = "inline-block";
+          const pu = document.getElementById("printUserEmail");
+          if (pu) pu.textContent = user.email;
+          setSaveBadge("Carregando nuvem...");
+          await loadFromCloud();
+        } else {
+          overlay.style.display = "flex";
+          btnLogout.style.display = "none";
+        }
+      });
+    }
+
+    let authMode = "login";
+    function switchAuthMode(mode) {
+      authMode = mode;
+      const isSignup = mode === "signup";
+      document.getElementById("tabAuthLogin").className = isSignup ? "secondary" : "";
+      document.getElementById("tabAuthSignup").className = isSignup ? "" : "secondary";
+      document.getElementById("signupNameWrap").style.display = isSignup ? "block" : "none";
+      document.getElementById("btnAuthSubmit").textContent = isSignup ? "Criar usuário no Firebase" : "Entrar";
+      document.getElementById("loginErr").textContent = "";
+      document.getElementById("loginOk").textContent = "";
+    }
+    async function submitAuth() {
+      if (authMode === "signup") return doSignup();
+      return doLogin();
+    }
+    async function doLogin() {
+      const email = document.getElementById("loginEmail").value.trim();
+      const pass = document.getElementById("loginPass").value;
+      const errEl = document.getElementById("loginErr");
+      const okEl = document.getElementById("loginOk");
+      errEl.textContent = "";
+      okEl.textContent = "";
+      if (!fbAuth) {
+        errEl.textContent = "Firebase não configurado. Use o Modo local ou preencha FIREBASE_CONFIG.";
+        return;
+      }
+      try {
+        await fbAuth.signInWithEmailAndPassword(email, pass);
+      } catch (e) {
+        errEl.textContent = "Falha no login: verifique e-mail e senha.";
+      }
+    }
+    async function doSignup() {
+      const email = document.getElementById("loginEmail").value.trim();
+      const pass = document.getElementById("loginPass").value;
+      const nome = (document.getElementById("loginName")?.value || "").trim();
+      const errEl = document.getElementById("loginErr");
+      const okEl = document.getElementById("loginOk");
+      errEl.textContent = "";
+      okEl.textContent = "";
+      if (!fbAuth) {
+        errEl.textContent = "Firebase não configurado. Preencha FIREBASE_CONFIG antes de criar usuários.";
+        return;
+      }
+      if (!email || pass.length < 6) {
+        errEl.textContent = "Informe um e-mail válido e senha com pelo menos 6 caracteres.";
+        return;
+      }
+      try {
+        const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
+        if (nome && cred.user) {
+          await cred.user.updateProfile({ displayName: nome });
+        }
+        if (fbDb && cred.user) {
+          await fbDb.collection("usuarios_rh").doc(cred.user.uid).set({
+            uid: cred.user.uid,
+            email: cred.user.email,
+            nome: nome || email,
+            perfil: "analista",
+            criadoEm: new Date().toISOString()
+          }, { merge: true });
+        }
+        okEl.textContent = "Usuário criado no Firebase! Entrando...";
+      } catch (e) {
+        const code = e?.code || "";
+        if (code === "auth/email-already-in-use") errEl.textContent = "Este e-mail já está cadastrado.";
+        else if (code === "auth/weak-password") errEl.textContent = "Senha fraca: use pelo menos 6 caracteres.";
+        else errEl.textContent = "Não foi possível criar o usuário (" + (code || "erro") + ").";
+      }
+    }
+    async function doResetPassword() {
+      const email = document.getElementById("loginEmail").value.trim();
+      const errEl = document.getElementById("loginErr");
+      const okEl = document.getElementById("loginOk");
+      errEl.textContent = "";
+      okEl.textContent = "";
+      if (!fbAuth) {
+        errEl.textContent = "Firebase não configurado.";
+        return;
+      }
+      if (!email) {
+        errEl.textContent = "Digite o e-mail no campo acima para redefinir a senha.";
+        return;
+      }
+      try {
+        await fbAuth.sendPasswordResetEmail(email);
+        okEl.textContent = "E-mail de redefinição enviado para " + email + ".";
+      } catch (e) {
+        errEl.textContent = "Não foi possível enviar o e-mail de redefinição.";
+      }
+    }
+    function doLogout() { if (fbAuth) fbAuth.signOut(); }
+    function enterLocalMode() {
+      document.getElementById("loginOverlay").style.display = "none";
+      setSaveBadge("Modo local (sem nuvem)");
+    }
+
+    async function loadFromCloud() {
+      if (!fbDb || !currentUser) return;
+      try {
+        const snap = await fbDb.collection("servidores_ferias").get();
+        if (!snap.empty) {
+          const cloudMap = {};
+          snap.forEach(doc => { cloudMap[doc.id] = doc.data(); });
+          for (const cpf of Object.keys(state.servers || {})) {
+            const localSrv = state.servers[cpf];
+            const cloudSrv = cloudMap[cpf];
+            if (localSrv && cloudSrv) {
+              const localMan = (localSrv.afastamentos || []).filter(m => m.manual);
+              const cloudIds = new Set((cloudSrv.afastamentos || []).map(m => m.id));
+              cloudSrv.afastamentos = [...(cloudSrv.afastamentos || []), ...localMan.filter(m => !cloudIds.has(m.id))];
+              if ((localSrv.historico_afastamentos || []).length > (cloudSrv.historico_afastamentos || []).length) {
+                cloudSrv.historico_afastamentos = localSrv.historico_afastamentos;
+              }
+            }
+          }
+          state.servers = Object.assign({}, state.servers, cloudMap);
+          if (!state.servers[state.currentCpf]) {
+            const first = Object.keys(cloudMap)[0];
+            state.currentCpf = first;
+            state.activeGroupId = cloudMap[first].grupos?.[0]?.id || "";
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers));
+          setSaveBadge("Sincronizado ✓");
+          render();
+        } else {
+          setSaveBadge("Nuvem vazia (pronto para salvar)");
+        }
+      } catch (e) {
+        setSaveBadge("Erro ao ler nuvem (usando local)");
+      }
+    }
+
+    function syncServerToCloud(cpf) {
+      if (!fbDb || !currentUser || !cpf || !state.servers[cpf]) return;
+      setSaveBadge("Salvando na nuvem...");
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(async () => {
+        try {
+          const payload = Object.assign({}, state.servers[cpf], {
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentUser.email
+          });
+          await fbDb.collection("servidores_ferias").doc(cpf).set(payload, { merge: true });
+          const hm = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+          setSaveBadge(`Salvo na nuvem (${hm})`);
+        } catch (e) {
+          setSaveBadge("Salvo local (falha nuvem)");
+        }
+      }, 400);
+    }
+
+    function imprimirCasamentoFinal() {
+      const ts = document.getElementById("printTimestamp");
+      if (ts) ts.textContent = new Date().toLocaleString("pt-BR");
+      if (state.step !== 5) {
+        setStep(5);
+        setTimeout(() => window.print(), 150);
+      } else {
+        window.print();
+      }
+    }
+
+    // Tabela oficial de classificação (tabela dos eventos.xlsx — 48 eventos)
+    const EVENT_RULES = {"2": "sem_efeito", "32": "sem_efeito", "51": "sem_efeito", "54": "sem_efeito", "157": "avaliar", "158": "sem_efeito", "172": "avaliar", "195": "sem_efeito", "198": "valida", "234": "sem_efeito", "401": "avaliar", "406": "sem_efeito", "410": "valida", "443": "sem_efeito", "446": "sem_efeito", "448": "sem_efeito", "500": "sem_efeito", "501": "sem_efeito", "542": "avaliar", "607": "avaliar", "664": "avaliar", "691": "sem_efeito", "694": "sem_efeito", "695": "sem_efeito", "741": "sem_efeito", "750": "avaliar", "764": "avaliar", "778": "avaliar", "815": "sem_efeito", "834": "sem_efeito", "841": "sem_efeito", "865": "valida", "882": "valida", "945": "sem_efeito", "950": "avaliar", "982": "sem_efeito", "987": "sem_efeito", "989": "sem_efeito", "1044": "sem_efeito", "1047": "sem_efeito", "1066": "avaliar", "1100": "valida", "1105": "sem_efeito", "1106": "sem_efeito", "1945": "sem_efeito", "1987": "sem_efeito", "5195": "sem_efeito", "5198": "valida"};
+    function classifyEvent(cod) {
+      const k = String(cod || "").trim();
+      return EVENT_RULES[k] || "avaliar";
+    }
+
+    const DEFAULT_SERVERS = {
+      "960.317.785-72": {
+        cpf: "960.317.785-72",
+        nome: "ALVINA SILVA SILVEIRA DANTAS",
+        status_trabalho: "Em análise",
+        vinculos: [
+          { matricula: "12422", admissao: "2008-03-01", cargo: "AUX. ODONTOLOGIA", unidade: "06 - SECRETARIA MUNICIPAL DE SAÚDE", situacao: "NORMAL" },
+          { matricula: "18783", admissao: "2012-04-02", cargo: "PROFESSOR B", unidade: "05 - SECRETARIA MUNICIPAL DE EDUCAÇÃO", situacao: "NORMAL" }
+        ],
+        grupos: [
+          { id: "g_12422", nome: "Vínculo 12422 (Aux. Odontologia)", motivo: "Acumulação / Independente", matriculas: ["12422"] },
+          { id: "g_18783", nome: "Vínculo 18783 (Professor B)", motivo: "Acumulação / Independente", matriculas: ["18783"] }
+        ],
+        afastamentos: [
+          {
+            id: "mov_78235",
+            matricula: "12422",
+            data_inicio: "2020-06-01",
+            data_retorno: "2020-12-30",
+            dias: 212,
+            motivo: "AFASTAMENTO COMORBIDADE — Inserido automaticamente — 03 - Acidente/doença não relacionada ao trabalho",
+            suspende: false,
+            validado: false,
+            obs: ""
+          }
+        ],
+        verbas: [
+          { id: "f1", matricula: "12422", data: "2009-05-01", mes_ano: "05/2009", cod: "198", evento: "1/3 Ferias", qtd: "99", valor: 156.98, status: "valida", obs: "" },
+          { id: "f2", matricula: "12422", data: "2010-03-01", mes_ano: "03/2010", cod: "198", evento: "1/3 Ferias", qtd: "1", valor: 228.25, status: "valida", obs: "" },
+          { id: "f3", matricula: "18783", data: "2013-01-01", mes_ano: "01/2013", cod: "198", evento: "1/3 Ferias", qtd: "1", valor: 324.72, status: "valida", obs: "" },
+          { id: "f4", matricula: "12422", data: "2023-06-01", mes_ano: "06/2023", cod: "2", evento: "Salario de Ferias", qtd: "30", valor: 1419.87, status: "sem_efeito", obs: "" }
+        ],
+        concessoes_manuais: [
+          { id: "m1", grupo_id: "g_12422", mes_ano: "05/2009", dias: 30, obs: "Ficha física — coincide com 05/2009" }
+        ],
+        periodos_por_grupo: {},
+        pendencia_recalculo: true
+      },
+      "018.415.955-51": {
+        cpf: "018.415.955-51",
+        nome: "MATHEUS PEREIRA DA SILVA",
+        status_trabalho: "Em análise",
+        vinculos: [
+          { matricula: "22894", admissao: "2009-01-02", cargo: "AGENTE DE TRANSITO", unidade: "105 - AUTARQUIA DE TRANSPORTE E TRANSITO", situacao: "NORMAL" },
+          { matricula: "15102", admissao: "2009-01-02", cargo: "SALVA VIDAS", unidade: "", situacao: "SEM 1 - EFETIVO" }
+        ],
+        grupos: [
+          { id: "g_mat", nome: "Consolidado 22894 + 15102 (Vacância)", motivo: "Vacância / Continuidade", matriculas: ["22894", "15102"] }
+        ],
+        afastamentos: [
+          {
+            id: "mov_12437",
+            matricula: "15102",
+            data_inicio: "2015-01-31",
+            data_retorno: "2016-03-22",
+            dias: 416,
+            motivo: "Novo Afastamento Temporário em Decorrência do Mesmo Acidente do Trabalho — Licenca sem vencimentos. — 03 - Acidente/doença não relacionada ao trabalho",
+            suspende: false,
+            validado: false,
+            obs: ""
+          }
+        ],
+        verbas: [
+          { id: "mf1", matricula: "15102", data: "2010-01-01", mes_ano: "01/2010", cod: "195", evento: "ABONO PECUNIARIO", qtd: "99", valor: 214.32, status: "sem_efeito", obs: "" },
+          { id: "mf2", matricula: "15102", data: "2010-01-01", mes_ano: "01/2010", cod: "198", evento: "1/3 Ferias", qtd: "99", valor: 214.32, status: "valida", obs: "" },
+          { id: "mf3", matricula: "22894", data: "2023-03-01", mes_ano: "03/2023", cod: "2", evento: "Salario de Ferias", qtd: "30", valor: 1661.40, status: "sem_efeito", obs: "" }
+        ],
+        concessoes_manuais: [],
+        periodos_por_grupo: {},
+        pendencia_recalculo: true
+      }
+    };
+
+    let state = {
+      servers: loadServers(),
+      currentCpf: "960.317.785-72",
+      activeGroupId: "g_12422",
+      step: 1
+    };
+
+    function loadServers() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : structuredClone(DEFAULT_SERVERS);
+      } catch {
+        return structuredClone(DEFAULT_SERVERS);
+      }
+    }
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers));
+      if (currentUser && fbDb) {
+        syncServerToCloud(state.currentCpf);
+      } else {
+        const hm = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        setSaveBadge(`Salvo localmente (${hm})`);
+      }
+    }
+    function srv() { return state.servers[state.currentCpf]; }
+    function activeGroup() {
+      const s = srv();
+      return s.grupos.find(g => g.id === state.activeGroupId) || s.grupos[0];
+    }
+
+    function normalizeIsoDate(val) {
+      if (!val) return "";
+      if (val instanceof Date && !isNaN(val)) {
+        const y = val.getUTCFullYear();
+        const m = String(val.getUTCMonth() + 1).padStart(2, "0");
+        const d = String(val.getUTCDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+      }
+      if (typeof val === "number" && val > 20000 && val < 80000) {
+        const dt = new Date(Date.UTC(1899, 11, 30) + Math.round(val * 86400000));
+        return toIso(dt);
+      }
+      const s = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+      if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+      return "";
+    }
+    function formatMotivo(cod, evt, qtd) {
+      return [cod, evt, qtd]
+        .map(v => String(v || "").trim())
+        .filter(v => v && v.toLowerCase() !== "nan")
+        .join(" — ");
+    }
+    function parseDate(iso) {
+      if (!iso) return null;
+      const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+      if (!y || !m || !d) return null;
+      return new Date(Date.UTC(y, m - 1, d));
+    }
+    function fmtDate(dt) {
+      if (!dt) return "—";
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(dt.getUTCDate()).padStart(2, "0");
+      return `${d}/${m}/${y}`;
+    }
+    function toIso(dt) {
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+      const d = String(dt.getUTCDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+    function addDays(dt, days) {
+      return new Date(dt.getTime() + days * 86400000);
+    }
+    function diffDays(a, b) {
+      return Math.round((b.getTime() - a.getTime()) / 86400000);
+    }
+
+    function selectServer(cpf) {
+      if (!state.servers[cpf]) return;
+      state.currentCpf = cpf;
+      state.activeGroupId = state.servers[cpf].grupos[0]?.id || "";
+      document.getElementById("quickServer").value = cpf;
+      render();
+    }
+    function searchCpf() {
+      const q = document.getElementById("cpfSearch").value.trim();
+      if (state.servers[q]) selectServer(q);
+      else alert("CPF não encontrado na base carregada. Faça o upload do .xlsx ou use 960.317.785-72 / 018.415.955-51.");
+    }
+    function setStep(n) {
+      state.step = n;
+      for (let i = 1; i <= 5; i++) {
+        document.getElementById("tab-" + i).className = i === n ? "active" : "secondary";
+      }
+      renderStep();
+    }
+
+    function renderSticky() {
+      const s = srv();
+      const g = activeGroup();
+      const chips = s.vinculos.map(v => `
+        <div class="vinculo-chip">
+          <strong>Mat. ${v.matricula}</strong> • Admissão (1 - Efetivo): <strong>${v.admissao ? fmtDate(parseDate(v.admissao)) : "N/D"}</strong><br/>
+          <span class="muted">${v.cargo} • ${v.situacao}</span>
+        </div>
+      `).join("");
+      const groupOpts = s.grupos.map(gr => `<option value="${gr.id}" ${g && gr.id === g.id ? "selected" : ""}>${gr.nome}</option>`).join("");
+      document.getElementById("stickyServer").innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;">
+          <div>
+            <strong>${s.nome}</strong> — CPF <code>${s.cpf}</code>
+            <span class="badge b-ok">${s.status_trabalho}</span>
+          </div>
+          <div class="row-actions no-print">
+            <label class="muted">Grupo ativo:</label>
+            <select onchange="state.activeGroupId=this.value;renderStep();">${groupOpts}</select>
+            <select onchange="srv().status_trabalho=this.value;saveState();renderSticky();">
+              ${["Em análise", "Aguardando ficha física", "Validado"].map(st => `<option ${s.status_trabalho===st?"selected":""}>${st}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="vinculos-grid">${chips}</div>
+      `;
+    }
+
+    function renderStep() {
+      const s = srv();
+      const g = activeGroup();
+      const el = document.getElementById("stepContent");
+      if (state.step === 1) {
+        const mats = s.vinculos.map(v => v.matricula);
+        el.innerHTML = `
+          <div class="card">
+            <h3>Etapa 1 — Avaliação de Matrículas e Vínculos</h3>
+            <p class="muted">Defina quais matrículas permanecem separadas (ex.: Alvina Silva) ou se juntam em um único grupo de análise (ex.: Matheus Pereira — vacância ou outro motivo). Você pode separar todas de uma vez ou remover uma matrícula específica de um grupo consolidado.</p>
+            <div class="row-actions" style="margin-bottom:12px;">
+              <button onclick="juntarTodas()">Juntar todas as matrículas do CPF (Vacância/Outro)</button>
+              <button class="secondary" onclick="separarTodas()">Separar cada matrícula (Contratos independentes)</button>
+            </div>
+            <table>
+              <thead><tr><th>Grupo</th><th>Motivo</th><th>Matrículas incluídas</th><th>Ações</th></tr></thead>
+              <tbody>
+                ${s.grupos.map(gr => `
+                  <tr>
+                    <td><strong>${gr.nome}</strong></td>
+                    <td>${gr.motivo}</td>
+                    <td>
+                      <div class="row-actions">
+                        ${gr.matriculas.map(m => `
+                          <span class="badge b-ok" style="display:inline-flex;align-items:center;gap:4px;">
+                            ${m}
+                            ${gr.matriculas.length > 1 ? `<button type="button" class="secondary" style="padding:0 5px;font-size:.72rem;border-radius:999px;" title="Separar matrícula ${m}" onclick="separarMatricula('${gr.id}','${m}')">✕</button>` : ""}
+                          </span>
+                        `).join("")}
+                      </div>
+                    </td>
+                    <td>
+                      ${gr.matriculas.length > 1 ? `<button type="button" class="secondary" style="padding:4px 8px;font-size:.8rem;" onclick="desfazerGrupo('${gr.id}')">Separar grupo</button>` : `<span class="muted">Individual</span>`}
+                    </td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+            <p class="muted" style="margin-top:8px;">Matrículas detectadas: ${mats.join(", ")}</p>
+          </div>
+        `;
+      } else if (state.step === 2) {
+        const allMovs = (s.afastamentos || []).slice().sort((a, b) => {
+          const ta = a.manual ? 0 : 1;
+          const tb = b.manual ? 0 : 1;
+          if (ta !== tb) return ta - tb;
+          return String(b.criado_em || b.data_inicio || "").localeCompare(String(a.criado_em || a.data_inicio || ""));
+        });
+        const matsSet = new Set((g.matriculas || []).map(x => String(x).trim()));
+        const movs = allMovs.filter(m => matsSet.has(String(m.matricula).trim()) || Boolean(m.manual));
+        const pMap = s.periodos_por_grupo || {};
+        const periodos = pMap[g.id] || Object.values(pMap).find(arr => Array.isArray(arr) && arr.length) || [];
+        el.innerHTML = `
+          <div class="card">
+            <h3>Etapa 2 — Bloco A: Validação de Afastamentos (2 - MOV)</h3>
+            ${s.pendencia_recalculo ? `<div class="alert-warn">Atenção: valide os afastamentos (confirme data de início, retorno/dias e se suspende) e clique em <strong>Recalcular Períodos Aquisitivos</strong>.</div>` : ""}
+            <div id="novoAfastamentoBox" class="no-print" style="background:#f6faf7;border:1px solid #b7d7c5;border-radius:10px;padding:12px;margin-bottom:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                <strong style="color:var(--primary-dark);font-size:.9rem;">+ Lançar novo afastamento (manual)</strong>
+                <span id="movFeedback" class="badge b-ok" style="display:none;">Afastamento incluído! Pronto para outro lançamento.</span>
+              </div>
+              <div class="row-actions">
+                <select id="movMat" title="Matrícula">
+                  ${g.matriculas.map(m => `<option value="${m}">Mat. ${m}</option>`).join("")}
+                </select>
+                <input id="movInicio" type="date" title="Data de início" />
+                <input id="movMotivo" placeholder="Motivo / descrição do afastamento" style="min-width:240px" />
+                <label class="muted" style="display:inline-flex;align-items:center;gap:4px;">
+                  <input id="movSuspende" type="checkbox" checked /> Suspende?
+                </label>
+                <input id="movRetorno" type="date" title="Data de retorno (opcional)" />
+                <input id="movDias" type="number" placeholder="Dias" style="width:82px" />
+                <input id="movObs" placeholder="Obs" style="min-width:140px" />
+                <button type="button" onclick="addMovManual()">Incluir afastamento</button>
+              </div>
+            </div>
+            <div id="resumoLancamentosManuais" class="no-print" style="margin-bottom:10px;font-size:.86rem;">
+              ${(() => {
+                const manAll = (s.afastamentos || []).filter(m => m.manual);
+                if (!manAll.length) return `<span class="muted">Nenhum afastamento manual lançado ainda para este CPF.</span>`;
+                return `<strong>Afastamentos manuais lançados neste CPF (${manAll.length}):</strong> ` + manAll.map(m => {
+                  const foraDoGrupo = !g.matriculas.includes(m.matricula);
+                  return `<span class="badge ${foraDoGrupo ? "b-warn" : "b-ok"}" style="margin:2px;">Mat. ${m.matricula}: ${fmtDate(parseDate(m.data_inicio))} (${m.dias ?? "?"}d)${foraDoGrupo ? " [outro grupo]" : ""}</span>`;
+                }).join("");
+              })()}
+            </div>
+            <table>
+              <thead><tr><th>Mat.</th><th>Início</th><th>Motivo / Descrição</th><th>Suspende?</th><th>Retorno</th><th>Dias</th><th>Obs</th><th class="no-print">Ação</th></tr></thead>
+              <tbody>
+                ${movs.length ? movs.map(m => {
+                  const pendente = m.suspende && !m.data_retorno && !m.dias;
+                  return `
+                    <tr class="${pendente ? "pending-return" : (m.manual ? "dup-row" : "")}" style="${m.manual && !pendente ? "background:#eefaf2;" : ""}">
+                      <td>${m.matricula}${m.manual ? ` <span class="badge b-ok">MANUAL</span>` : ""}</td>
+                      <td><strong>${fmtDate(parseDate(m.data_inicio))}</strong></td>
+                      <td>${m.motivo || m.evento || "Sem motivo informado"}${pendente ? ` <span class="badge b-warn">Retorno pendente</span>` : ""}</td>
+                      <td><input type="checkbox" ${m.suspende ? "checked" : ""} onchange="updateMov('${m.id}','suspende',this.checked)" /></td>
+                      <td><input type="date" value="${m.data_retorno || ""}" onchange="updateMov('${m.id}','data_retorno',this.value)" /></td>
+                      <td><input type="number" style="width:76px" value="${m.dias ?? ""}" onchange="updateMov('${m.id}','dias',this.value ? Number(this.value) : null)" /></td>
+                      <td><input value="${m.obs || ""}" onchange="updateMov('${m.id}','obs',this.value)" /></td>
+                      <td class="no-print"><button type="button" class="secondary" style="padding:3px 7px;font-size:.78rem;" title="Excluir afastamento" onclick="deleteMov(this.dataset.id)" data-id="${String(m.id || '').replace(/"/g, '&quot;')}">✕</button></td>
+                    </tr>
+                  `;
+                }).join("") : `<tr><td colspan="8" class="muted">Sem afastamentos (2 - MOV) para este grupo.</td></tr>`}
+              </tbody>
+            </table>
+            <div style="margin-top:12px;">
+              <div class="row-actions">
+              <button type="button" onclick="recalcularPeriodos()">Recalcular Períodos Aquisitivos com base na validação</button>
+              <button type="button" class="secondary no-print" onclick="focusNovoAfastamento()">+ Lançar outro afastamento</button>
+              <label class="muted">Limite máx. (0 = auto até hoje/concessões):</label>
+              <input id="maxPeriodosInput" type="number" min="0" max="120" value="0" style="width:84px" title="0 calcula automaticamente até a data atual ou total de concessões (mín. 45)" />
+            </div>
+            </div>
+          </div>
+          <div class="card no-print">
+            <h3>Histórico de Lançamentos e Alterações de Afastamentos (${(s.historico_afastamentos || []).filter(h => (g.matriculas || []).map(x=>String(x).trim()).includes(String(h.matricula).trim())).length})</h3>
+            <table>
+              <thead><tr><th>Quando</th><th>Ação</th><th>Mat.</th><th>Início</th><th>Retorno</th><th>Dias</th><th>Suspende</th><th>Motivo / Obs</th><th>Usuário</th></tr></thead>
+              <tbody>
+                ${(s.historico_afastamentos || []).filter(h => (g.matriculas || []).map(x=>String(x).trim()).includes(String(h.matricula).trim())).length ? (s.historico_afastamentos || []).filter(h => (g.matriculas || []).map(x=>String(x).trim()).includes(String(h.matricula).trim())).map(h => `
+                  <tr>
+                    <td class="muted">${h.quando || "—"}</td>
+                    <td><span class="badge ${h.acao === "EXCLUÍDO" ? "b-dup" : "b-ok"}">${h.acao}</span></td>
+                    <td>${h.matricula}</td>
+                    <td>${fmtDate(parseDate(h.data_inicio))}</td>
+                    <td>${h.data_retorno ? fmtDate(parseDate(h.data_retorno)) : "—"}</td>
+                    <td>${h.dias ?? "—"}</td>
+                    <td>${h.suspende ? "Sim" : "Não"}</td>
+                    <td>${h.motivo || ""}${h.obs ? ` <span class="muted">(${h.obs})</span>` : ""}</td>
+                    <td class="muted">${h.usuario || "—"}</td>
+                  </tr>
+                `).join("") : `<tr><td colspan="9" class="muted">Nenhum lançamento manual ou alteração registrada ainda.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h3>Etapa 2 — Bloco B: Períodos Aquisitivos (Regra dos 365 dias)</h3>
+            <table>
+              <thead><tr><th>#</th><th>Original</th><th>Ajustado (365d)</th><th>Situação</th><th>Memorial de Cálculo</th></tr></thead>
+              <tbody>
+                ${periodos.length ? periodos.map((p, i) => `
+                  <tr>
+                    <td>${i + 1}</td>
+                    <td>${p.orig_ini} a ${p.orig_fim}</td>
+                    <td><strong>${p.aj_ini} a ${p.aj_fim}</strong></td>
+                    <td><span class="badge ${p.alerta ? "b-warn" : "b-ok"}">${p.situacao}</span></td>
+                    <td class="memorial">${p.memorial}</td>
+                  </tr>
+                `).join("") : `<tr><td colspan="5" class="muted">Clique em "Recalcular Períodos Aquisitivos" acima para gerar.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else if (state.step === 3) {
+        const verbas = s.verbas.filter(v => g.matriculas.includes(v.matricula));
+        const cntVal = verbas.filter(v => v.status === "valida").length;
+        const cntSem = verbas.filter(v => v.status === "sem_efeito").length;
+        const cntAva = verbas.filter(v => v.status === "avaliar" || v.status === "duvida").length;
+        el.innerHTML = `
+          <div class="card">
+            <h3>Etapa 3 — Todas as Verbas em Ordem Cronológica (Classificação Automática)</h3>
+            <p class="muted">As verbas já entram pré-classificadas pela sua <strong>tabela de eventos</strong> (<code>valida</code>, <code>sem_efeito</code> ou <code>avaliar</code>). Altere apenas as exceções necessárias.</p>
+            <div class="row-actions" style="margin-bottom:12px;">
+              <span class="badge b-ok">Válidas: ${cntVal}</span>
+              <span class="badge b-dup">Sem efeito: ${cntSem}</span>
+              <span class="badge b-warn">Avaliar: ${cntAva}</span>
+              <button type="button" class="secondary" onclick="reaplicarTabelaEventos()">Reaplicar tabela de eventos</button>
+            </div>
+            <table>
+              <thead><tr><th>Data</th><th>Mês/Ano</th><th>Mat.</th><th>Cód.</th><th>Evento</th><th>Valor</th><th>Classificação</th><th>Obs</th></tr></thead>
+              <tbody>
+                ${verbas.map(v => {
+                  const stAtual = v.status || classifyEvent(v.cod);
+                  const rowCls = stAtual === "sem_efeito" ? "dup-row" : (stAtual === "avaliar" || stAtual === "duvida") ? "pending-return" : "";
+                  return `
+                  <tr class="${rowCls}">
+                    <td>${fmtDate(parseDate(v.data))}</td>
+                    <td><strong>${v.mes_ano}</strong></td>
+                    <td>${v.matricula}</td>
+                    <td>${v.cod}</td>
+                    <td>${v.evento}</td>
+                    <td>${Number(v.valor || 0).toFixed(2)}</td>
+                    <td>
+                      <select onchange="updateVerba('${v.id}','status',this.value);renderStep();">
+                        <option value="valida" ${stAtual==="valida"?"selected":""}>valida</option>
+                        <option value="sem_efeito" ${stAtual==="sem_efeito"?"selected":""}>tornar sem efeito</option>
+                        <option value="avaliar" ${stAtual==="avaliar"?"selected":""}>avaliar</option>
+                        <option value="duvida" ${stAtual==="duvida"?"selected":""}>dúvida</option>
+                      </select>
+                    </td>
+                    <td><input value="${v.obs || ""}" onchange="updateVerba('${v.id}','obs',this.value)" /></td>
+                  </tr>
+                `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else if (state.step === 4) {
+        const manuais = s.concessoes_manuais.filter(m => m.grupo_id === g.id);
+        const digitalMeses = new Set(s.verbas.filter(v => g.matriculas.includes(v.matricula)).map(v => v.mes_ano));
+        el.innerHTML = `
+          <div class="card">
+            <h3>Etapa 4 — Lançamento de Concessões Manuais (Mês/Ano)</h3>
+            <div class="row-actions" style="margin-bottom:12px;">
+              <input id="manMesAno" placeholder="MM/AAAA (ex.: 07/2015)" />
+              <input id="manDias" type="number" placeholder="Dias (opcional)" style="width:140px" />
+              <input id="manObs" placeholder="Observação da ficha" style="min-width:240px" />
+              <button onclick="addManual()">Adicionar concessão</button>
+            </div>
+            <table>
+              <thead><tr><th>Mês/Ano</th><th>Dias</th><th>Observação</th><th>Alerta</th><th class="no-print">Ação</th></tr></thead>
+              <tbody>
+                ${manuais.length ? manuais.map(m => {
+                  const dup = digitalMeses.has(m.mes_ano);
+                  return `
+                    <tr class="${dup ? "dup-row" : ""}">
+                      <td><strong>${m.mes_ano}</strong></td>
+                      <td>${m.dias || "—"}</td>
+                      <td>${m.obs || ""}</td>
+                      <td>${dup ? `<span class="badge b-dup">Possível duplicidade digital</span>` : `<span class="badge b-ok">Sem choque direto</span>`}</td>
+                      <td class="no-print"><button type="button" class="secondary" style="padding:3px 7px;font-size:.78rem;" title="Excluir concessão manual" onclick="deleteManual(this.dataset.id)" data-id="${String(m.id || '').replace(/"/g, '&quot;')}">✕</button></td>
+                    </tr>
+                  `;
+                }).join("") : `<tr><td colspan="5" class="muted">Nenhuma concessão manual lançada neste grupo.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else {
+        const pMap = s.periodos_por_grupo || {};
+        const periodos = pMap[g.id] || Object.values(pMap).find(arr => Array.isArray(arr) && arr.length) || [];
+        const manuais = s.concessoes_manuais.filter(m => m.grupo_id === g.id);
+        const validadas = s.verbas.filter(v => g.matriculas.includes(v.matricula) && v.status === "valida");
+
+        const parseMesAnoKey = (ma) => {
+          const [mm, yyyy] = String(ma || "").split("/");
+          if (!mm || !yyyy) return 0;
+          return Number(yyyy) * 100 + Number(mm);
+        };
+
+        const mapByMesAno = new Map();
+        for (const m of manuais) {
+          if (!m.mes_ano) continue;
+          const item = mapByMesAno.get(m.mes_ano) || { mes_ano: m.mes_ano, sortKey: parseMesAnoKey(m.mes_ano), manual: false, digital: false, detalhes: [] };
+          item.manual = true;
+          item.detalhes.push(`Manual${m.dias ? ` (${m.dias}d)` : ""}${m.obs ? ` — ${m.obs}` : ""}`);
+          mapByMesAno.set(m.mes_ano, item);
+        }
+        for (const v of validadas) {
+          if (!v.mes_ano) continue;
+          const item = mapByMesAno.get(v.mes_ano) || { mes_ano: v.mes_ano, sortKey: parseMesAnoKey(v.mes_ano), manual: false, digital: false, detalhes: [] };
+          item.digital = true;
+          item.detalhes.push(`Verba ${v.cod || ""} ${v.evento || ""}`.trim());
+          mapByMesAno.set(v.mes_ano, item);
+        }
+        const concessoesCrono = [...mapByMesAno.values()].sort((a, b) => a.sortKey - b.sortKey);
+        const dups = concessoesCrono.filter(c => c.manual && c.digital).map(c => c.mes_ano);
+
+        el.innerHTML = `
+          <div class="card">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <h3 style="margin:0;">Etapa 5 — Casamento Final: Período Aquisitivo × Concessões Manuais × Verbas Validadas</h3>
+              <div class="row-actions no-print">
+                <button type="button" onclick="imprimirCasamentoFinal()">Imprimir Relatório</button>
+                <button type="button" class="secondary" onclick="imprimirCasamentoFinal()">Gerar PDF (Salvar como PDF)</button>
+              </div>
+            </div>
+            ${dups.length ? `<div class="alert-warn">Duplicidades encontradas nos meses/anos: <strong>${dups.join(", ")}</strong>. Revise antes de concluir.</div>` : ""}
+            ${concessoesCrono.length > periodos.length ? `<div class="alert-warn">Atenção no casamento: há <strong>${concessoesCrono.length}</strong> concessões para <strong>${periodos.length}</strong> períodos aquisitivos (${concessoesCrono.length - periodos.length} concessão(ões) excedente(s) — confira verbas marcadas como <code>avaliar</code> ou lançamentos manuais).</div>` : ""}
+            <p class="muted">Resumo do casamento: <strong>${periodos.length}</strong> períodos aquisitivos × <strong>${concessoesCrono.length}</strong> concessões em ordem cronológica (${manuais.length} manual(is) + ${validadas.length} verba(s) válida(s) em ${new Set(validadas.map(v => v.mes_ano)).size} mês(es)/ano(s)).</p>
+            <p class="muted">Concessões em ordem cronológica (manuais + verbas validadas): <strong>${concessoesCrono.map(c => c.mes_ano).join(", ") || "nenhuma"}</strong></p>
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Período Ajustado (365d)</th>
+                  <th>Concessão (MM/AAAA)</th>
+                  <th>Conferência</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${periodos.length ? periodos.map((p, i) => {
+                  const conc = concessoesCrono[i] || null;
+                  const isDup = conc && conc.manual && conc.digital;
+                  const situacaoTexto = conc
+                    ? conc.mes_ano
+                    : (p.alerta ? p.situacao : "Sem concessão");
+                  const badgeClass = isDup
+                    ? "b-dup"
+                    : conc
+                      ? "b-ok"
+                      : (p.alerta ? "b-warn" : "b-warn");
+                  const confHtml = !conc
+                    ? `<span class="badge b-warn">Em aberto</span>`
+                    : isDup
+                      ? `<span class="badge b-dup">Duplicidade (Manual + Verba)</span>`
+                      : conc.manual
+                        ? `<span class="badge b-ok">Manual</span>`
+                        : `<span class="badge b-ok">Verba Paga</span>`;
+
+                  return `
+                    <tr class="${isDup ? "dup-row" : ""}">
+                      <td>${i + 1}</td>
+                      <td>${p.aj_ini} a ${p.aj_fim}</td>
+                      <td><span class="badge ${badgeClass}">${situacaoTexto}</span></td>
+                      <td>${confHtml}</td>
+                    </tr>
+                  `;
+                }).join("") : `<tr><td colspan="4" class="muted">Gere os períodos na Etapa 2 primeiro.</td></tr>`}
+              ${concessoesCrono.slice(periodos.length).map((conc, j) => {
+                  const idx = periodos.length + j + 1;
+                  const isDup = conc.manual && conc.digital;
+                  return `
+                    <tr class="dup-row">
+                      <td>${idx}</td>
+                      <td><span class="badge b-dup">Sem período correspondente</span></td>
+                      <td><span class="badge b-dup">${conc.mes_ano}</span></td>
+                      <td><span class="badge b-dup">Excedente (${isDup ? "Manual + Verba" : conc.manual ? "Manual" : "Verba Paga"})</span></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h4>Concessões em Ordem Cronológica (${concessoesCrono.length})</h4>
+            <table>
+              <thead><tr><th>#</th><th>Mês/Ano</th><th>Origem</th><th>Detalhes</th></tr></thead>
+              <tbody>
+                ${concessoesCrono.length ? concessoesCrono.map((c, idx) => `
+                  <tr class="${c.manual && c.digital ? "dup-row" : ""}">
+                    <td>${idx + 1}</td>
+                    <td><strong>${c.mes_ano}</strong></td>
+                    <td>${c.manual && c.digital ? `<span class="badge b-dup">Manual + Verba</span>` : c.manual ? `<span class="badge b-ok">Manual</span>` : `<span class="badge b-ok">Verba Paga</span>`}</td>
+                    <td class="muted">${c.detalhes.join(" | ")}</td>
+                  </tr>
+                `).join("") : `<tr><td colspan="4" class="muted">Nenhuma concessão registrada.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          <div class="print-only print-footer">
+            <div class="sig-line">Servidor(a) / Interessado(a)</div>
+            <div class="sig-line">Análise RH — Secretaria Municipal de Gestão</div>
+          </div>
+        `;
+      }
+    }
+
+    function juntarTodas() {
+      const s = srv();
+      const mats = s.vinculos.map(v => v.matricula);
+      s.grupos = [{ id: "g_consol", nome: `Consolidado (${mats.join(" + ")})`, motivo: "Vacância / Continuidade", matriculas: mats }];
+      state.activeGroupId = s.grupos[0].id;
+      s.pendencia_recalculo = true;
+      saveState(); render();
+    }
+    function separarTodas() {
+      const s = srv();
+      s.grupos = s.vinculos.map(v => ({ id: "g_" + v.matricula, nome: `Vínculo ${v.matricula} (Separado)`, motivo: "Acumulação", matriculas: [v.matricula] }));
+      state.activeGroupId = s.grupos[0]?.id || "";
+      s.pendencia_recalculo = true;
+      saveState(); render();
+    }
+    function separarMatricula(grupoId, matricula) {
+      const s = srv();
+      const g = s.grupos.find(x => x.id === grupoId);
+      if (!g || g.matriculas.length <= 1) return;
+      g.matriculas = g.matriculas.filter(m => m !== matricula);
+      g.nome = g.matriculas.length > 1
+        ? `Consolidado (${g.matriculas.join(" + ")})`
+        : `Vínculo ${g.matriculas[0]} (Separado)`;
+      if (g.matriculas.length === 1) g.motivo = "Acumulação";
+      s.grupos.push({
+        id: "g_" + matricula + "_" + Date.now(),
+        nome: `Vínculo ${matricula} (Separado)`,
+        motivo: "Acumulação",
+        matriculas: [matricula]
+      });
+      state.activeGroupId = s.grupos[s.grupos.length - 1].id;
+      s.pendencia_recalculo = true;
+      saveState(); render();
+    }
+    function desfazerGrupo(grupoId) {
+      const s = srv();
+      const idx = s.grupos.findIndex(x => x.id === grupoId);
+      if (idx === -1) return;
+      const g = s.grupos[idx];
+      if (g.matriculas.length <= 1) return;
+      const novos = g.matriculas.map(m => ({
+        id: "g_" + m,
+        nome: `Vínculo ${m} (Separado)`,
+        motivo: "Acumulação",
+        matriculas: [m]
+      }));
+      s.grupos.splice(idx, 1, ...novos);
+      state.activeGroupId = novos[0].id;
+      s.pendencia_recalculo = true;
+      saveState(); render();
+    }
+    function updateMov(id, field, value) {
+      const m = srv().afastamentos.find(x => x.id === id);
+      if (!m) return;
+      m[field] = value;
+      if ((field === 'data_retorno') && m.data_inicio && m.data_retorno) {
+        const d = diffDays(parseDate(m.data_inicio), parseDate(m.data_retorno));
+        if (!isNaN(d) && d >= 0) m.dias = d;
+      }
+      const s = srv();
+      s.historico_afastamentos = s.historico_afastamentos || [];
+      s.historico_afastamentos.unshift({
+        id: "hist_" + Date.now(),
+        acao: "ALTERADO (" + field + ")",
+        mov_id: m.id,
+        matricula: m.matricula,
+        data_inicio: m.data_inicio,
+        data_retorno: m.data_retorno,
+        dias: m.dias,
+        suspende: m.suspende,
+        motivo: m.motivo,
+        obs: m.obs,
+        quando: new Date().toLocaleString("pt-BR"),
+        usuario: currentUser?.email || "modo_local"
+      });
+      s.pendencia_recalculo = true;
+      saveState(); renderStep();
+    }
+    function updateVerba(id, field, value) {
+      const v = srv().verbas.find(x => x.id === id);
+      if (!v) return;
+      v[field] = value;
+      saveState();
+    }
+    function reaplicarTabelaEventos() {
+      const s = srv(), g = activeGroup();
+      (s.verbas || []).forEach(v => {
+        if (g.matriculas.includes(v.matricula)) v.status = classifyEvent(v.cod);
+      });
+      saveState(); renderStep();
+    }
+    function marcarTodasVerbasGrupo(st) {
+      const s = srv(), g = activeGroup();
+      (s.verbas || []).forEach(v => { if (g.matriculas.includes(v.matricula)) v.status = st; });
+      saveState(); renderStep();
+    }
+    function addManual() {
+      const mes = document.getElementById("manMesAno").value.trim();
+      if (!/^\d{2}\/\d{4}$/.test(mes)) return alert("Use o formato MM/AAAA.");
+      const dias = Number(document.getElementById("manDias").value) || null;
+      const obs = document.getElementById("manObs").value.trim();
+      srv().concessoes_manuais.push({ id: "m_" + Date.now(), grupo_id: activeGroup().id, mes_ano: mes, dias, obs });
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers)); } catch {}
+      saveState(); renderStep();
+    }
+    function deleteManual(id) {
+      const s = srv();
+      if (!s) return;
+      const targetId = String(id || "").trim();
+      s.concessoes_manuais = (s.concessoes_manuais || []).filter(m => String(m.id).trim() !== targetId);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers)); } catch {}
+      saveState(); renderStep();
+    }
+    function addMovManual() {
+      const s = srv();
+      const g = activeGroup();
+      const matricula = document.getElementById("movMat")?.value || g.matriculas[0] || "";
+      const data_inicio = document.getElementById("movInicio")?.value || "";
+      const motivo = (document.getElementById("movMotivo")?.value || "").trim() || "Afastamento manual";
+      const suspende = Boolean(document.getElementById("movSuspende")?.checked);
+      const data_retorno = document.getElementById("movRetorno")?.value || "";
+      const rawDias = document.getElementById("movDias")?.value;
+      let dias = rawDias !== "" && rawDias != null ? Number(rawDias) : null;
+
+      if (!data_inicio) return alert("Informe a data de início do afastamento.");
+      if (!data_retorno && dias == null && suspende) {
+        return alert("Para afastamento que suspende, informe a data de retorno ou a quantidade de dias.");
+      }
+      if (data_inicio && data_retorno && (dias == null || Number.isNaN(dias))) {
+        const d = diffDays(parseDate(data_inicio), parseDate(data_retorno));
+        if (!isNaN(d) && d >= 0) dias = d;
+      }
+
+      const novoMov = {
+        id: "mov_man_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        matricula,
+        data_inicio,
+        data_retorno,
+        dias,
+        motivo,
+        suspende,
+        validado: true,
+        manual: true,
+        criado_em: new Date().toISOString(),
+        criado_por: currentUser?.email || "modo_local",
+        obs: (document.getElementById("movObs")?.value || "").trim()
+      };
+      s.afastamentos.push(novoMov);
+      s.historico_afastamentos = s.historico_afastamentos || [];
+      s.historico_afastamentos.unshift({
+        id: "hist_" + Date.now(),
+        acao: "INCLUÍDO",
+        mov_id: novoMov.id,
+        matricula,
+        data_inicio,
+        data_retorno,
+        dias,
+        suspende,
+        motivo,
+        obs: novoMov.obs,
+        quando: new Date().toLocaleString("pt-BR"),
+        usuario: currentUser?.email || "modo_local"
+      });
+      s.pendencia_recalculo = true;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers)); } catch {}
+      saveState();
+      render();
+      const fb = document.getElementById("movFeedback");
+      if (fb) {
+        const totalMan = (s.afastamentos || []).filter(x => x.manual).length;
+        fb.textContent = `Afastamento incluído (${totalMan} manual(is) no CPF)!`;
+        fb.style.display = "inline-block";
+      }
+      const inp = document.getElementById("movInicio");
+      if (inp) inp.focus();
+    }
+    function focusNovoAfastamento() {
+      const box = document.getElementById("novoAfastamentoBox");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+      const inp = document.getElementById("movInicio");
+      if (inp) inp.focus();
+    }
+    function deleteMov(id) {
+      const s = srv();
+      if (!s) return;
+      const targetId = String(id || "").trim();
+      const alvo = (s.afastamentos || []).find(m => String(m.id).trim() === targetId);
+      s.afastamentos = (s.afastamentos || []).filter(m => String(m.id).trim() !== targetId);
+      if (alvo) {
+        s.historico_afastamentos = s.historico_afastamentos || [];
+        s.historico_afastamentos.unshift({
+          id: "hist_" + Date.now(),
+          acao: "EXCLUÍDO",
+          mov_id: alvo.id,
+          matricula: alvo.matricula,
+          data_inicio: alvo.data_inicio,
+          data_retorno: alvo.data_retorno,
+          dias: alvo.dias,
+          suspende: alvo.suspende,
+          motivo: alvo.motivo,
+          obs: alvo.obs,
+          quando: new Date().toLocaleString("pt-BR"),
+          usuario: currentUser?.email || "modo_local"
+        });
+      }
+      s.pendencia_recalculo = true;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers)); } catch {}
+      saveState();
+      render();
+    }
+
+    function recalcularPeriodos() {
+      const s = srv();
+      const g = activeGroup();
+      const vinculoBase = s.vinculos.find(v => g.matriculas.includes(v.matricula) && v.admissao) || s.vinculos[0];
+      const adm = parseDate(vinculoBase?.admissao);
+      if (!adm) return alert("Data de admissão (1 - Efetivo) não encontrada.");
+
+      const suspMovs = s.afastamentos
+        .filter(m => g.matriculas.includes(m.matricula) && m.suspende)
+        .map(m => {
+          const ini = parseDate(m.data_inicio);
+          let ret = parseDate(m.data_retorno);
+          if (!ret && ini && m.dias) ret = addDays(ini, Number(m.dias));
+          return { ...m, ini, ret, pendente: !ini || !ret };
+        })
+        .sort((a, b) => (a.ini - b.ini));
+
+      const periodos = [];
+      let cursor = adm;
+      const customLimit = Number(document.getElementById("maxPeriodosInput")?.value || 0);
+      const autoLimit = Math.max(45, (s.verbas || []).filter(v => g.matriculas.includes(v.matricula) && v.status === "valida").length + (s.concessoes_manuais || []).filter(m => m.grupo_id === g.id).length + 10);
+      const maxPeriodos = customLimit > 0 ? customLimit : autoLimit;
+      const nowDt = new Date();
+      const hoje = new Date(Date.UTC(nowDt.getFullYear(), nowDt.getMonth(), nowDt.getDate()));
+      const mesAtualKey = nowDt.getFullYear() * 100 + (nowDt.getMonth() + 1);
+
+      const matsSet = new Set((g.matriculas || []).map(x => String(x).trim()));
+      const concessoesManGrupo = (s.concessoes_manuais || []).filter(m => m.grupo_id === g.id);
+      const verbasValGrupo = (s.verbas || []).filter(v => matsSet.has(String(v.matricula).trim()) && v.status === "valida");
+      const totalConcessoes = concessoesManGrupo.length + new Set(verbasValGrupo.map(v => v.mes_ano).filter(Boolean)).size;
+
+      // Maior mês/ano de concessão realizada (MM/AAAA)
+      let maxConcKey = 0;
+      for (const m of concessoesManGrupo) {
+        const [mm, yy] = String(m.mes_ano || "").split("/");
+        if (mm && yy) maxConcKey = Math.max(maxConcKey, Number(yy) * 100 + Number(mm));
+      }
+      for (const v of verbasValGrupo) {
+        const [mm, yy] = String(v.mes_ano || "").split("/");
+        if (mm && yy) maxConcKey = Math.max(maxConcKey, Number(yy) * 100 + Number(mm));
+      }
+
+      for (let i = 0; i < maxPeriodos; i++) {
+        const cursorYmKey = cursor.getUTCFullYear() * 100 + (cursor.getUTCMonth() + 1);
+        // Regra: sem concessão realizada, encerra no mês corrente (não gera períodos futuros)
+        if (totalConcessoes === 0 && cursorYmKey > mesAtualKey) break;
+        // Se há concessões, não gera indefinidamente além do mês corrente + margem de 1 período após a última concessão
+        if (cursorYmKey > mesAtualKey && cursorYmKey > maxConcKey && i >= 1) break;
+        const origIni = cursor;
+        const origFim = addDays(origIni, 364);
+        let restantes = 365;
+        let atual = origIni;
+        let alerta = false;
+        let pendenteRetorno = false;
+        let partes = [];
+
+        for (const mov of suspMovs) {
+          if (!mov.ini) continue;
+          if (mov.pendente && mov.ini >= atual && mov.ini <= addDays(atual, restantes)) {
+            alerta = true;
+            pendenteRetorno = true;
+            partes.push(`suspenso em ${fmtDate(mov.ini)} sem retorno`);
+            break;
+          }
+          if (mov.ini > atual && mov.ini < addDays(atual, restantes)) {
+            const antes = diffDays(atual, mov.ini);
+            partes.push(`${antes}d antes de ${fmtDate(mov.ini)}`);
+            restantes -= antes;
+            atual = mov.ret;
+            alerta = true;
+          }
+        }
+        const ajFim = addDays(atual, Math.max(0, restantes - 1));
+        partes.push(`${restantes}d até ${fmtDate(ajFim)}`);
+        periodos.push({
+          orig_ini: fmtDate(origIni),
+          orig_fim: fmtDate(origFim),
+          aj_ini: fmtDate(origIni),
+          aj_fim: pendenteRetorno ? "PENDENTE RETORNO" : fmtDate(ajFim),
+          situacao: alerta ? (pendenteRetorno ? "Retorno pendente" : "Suspenso/Ajustado") : "Regular",
+          alerta,
+          memorial: partes.join(" + ")
+        });
+        cursor = pendenteRetorno ? addDays(origFim, 1) : addDays(ajFim, 1);
+      }
+      s.periodos_por_grupo = s.periodos_por_grupo || {};
+      s.periodos_por_grupo[g.id] = periodos;
+      s.pendencia_recalculo = false;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers)); } catch {}
+      saveState();
+      renderStep();
+      const cardEl = document.querySelector("#stepContent .card");
+      if (cardEl) {
+        const aviso = document.createElement("div");
+        aviso.className = "alert-warn";
+        aviso.style.background = "var(--ok-bg)";
+        aviso.style.borderColor = "var(--primary)";
+        aviso.style.color = "var(--ok-ink)";
+        aviso.innerHTML = `Períodos recalculados: <strong>${periodos.length}</strong> período(s) gerado(s) para <strong>${g.nome}</strong>. Já disponíveis na aba <strong>5. Casamento Final</strong>.`;
+        cardEl.prepend(aviso);
+      }
+    }
+
+    function handleXlsx(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+        const ws = wb.Sheets["HISTORICO"] || wb.Sheets[wb.SheetNames[0]];
+        const rawRows = XLSX.utils.sheet_to_json(ws, { range: 1, header: 1, defval: "" });
+        const headers = (rawRows[0] || []).map(h => String(h || "").trim());
+
+        const iUnid = headers.indexOf("Unidade");
+        const iCpf = headers.indexOf("CPF");
+        const iMat = headers.indexOf("Matrícula");
+        const iSeq = headers.indexOf("SEQ");
+        const iNome = headers.indexOf("Nome da Pessoa");
+        const iCargo = headers.indexOf("Cargo");
+        const iAdm = headers.indexOf("Admissão");
+        const iSit = headers.indexOf("Situação");
+        const iDataIni = headers.indexOf("Data");
+        const iDataFim = iDataIni >= 0 ? iDataIni + 1 : -1;
+        const iCod = headers.indexOf("Cód. evento");
+        const iEvt = headers.indexOf("Evento");
+        const iQtd = headers.indexOf("Quantidade");
+        const iVal = headers.indexOf("Valor");
+
+        const map = {};
+        for (let idx = 1; idx < rawRows.length; idx++) {
+          const r = rawRows[idx];
+          if (!r || !r.length) continue;
+          const cpf = String(r[iCpf] || "").trim();
+          const mat = String(r[iMat] || "").trim();
+          const seq = String(r[iSeq] || "").trim();
+          if (!cpf || !mat) continue;
+
+          if (!map[cpf]) {
+            map[cpf] = {
+              cpf, nome: String(r[iNome] || cpf).trim(),
+              status_trabalho: "Em análise", vinculos: [], grupos: [],
+              afastamentos: [], verbas: [], concessoes_manuais: [],
+              periodos_por_grupo: {}, pendencia_recalculo: true
+            };
+          }
+          const srvObj = map[cpf];
+          let v = srvObj.vinculos.find(x => x.matricula === mat);
+          if (!v) {
+            v = {
+              matricula: mat,
+              admissao: "",
+              cargo: String(r[iCargo] || "").trim(),
+              unidade: String(r[iUnid] || "").trim(),
+              situacao: "SEM 1 - EFETIVO"
+            };
+            srvObj.vinculos.push(v);
+          }
+          if (seq === "1 - Efetivo") {
+            v.admissao = normalizeIsoDate(r[iAdm]);
+            v.situacao = String(r[iSit] || "NORMAL").trim();
+          } else if (seq === "2 - MOV") {
+            const dataInicio = normalizeIsoDate(r[iDataIni]);
+            const dataRetorno = iDataFim >= 0 ? normalizeIsoDate(r[iDataFim]) : "";
+            const dias = (dataInicio && dataRetorno)
+              ? Math.max(0, diffDays(parseDate(dataInicio), parseDate(dataRetorno)))
+              : null;
+            srvObj.afastamentos.push({
+              id: "mov_" + idx,
+              matricula: mat,
+              data_inicio: dataInicio,
+              data_retorno: dataRetorno,
+              dias,
+              motivo: formatMotivo(r[iCod], r[iEvt], r[iQtd]),
+              suspende: false,
+              validado: false,
+              obs: ""
+            });
+          } else if (seq === "3 - FER") {
+            const dt = normalizeIsoDate(r[iDataIni]);
+            const ma = dt.length >= 7 ? `${dt.slice(5,7)}/${dt.slice(0,4)}` : "";
+            srvObj.verbas.push({
+              id: "fer_" + idx,
+              matricula: mat,
+              data: dt,
+              mes_ano: ma,
+              cod: String(r[iCod] || "").trim(),
+              evento: String(r[iEvt] || "").trim(),
+              qtd: String(r[iQtd] || "").trim(),
+              valor: Number(r[iVal] || 0) || 0,
+              status: classifyEvent(r[iCod]),
+              obs: ""
+            });
+          }
+        }
+        for (const cpf of Object.keys(map)) {
+          const sObj = map[cpf];
+          sObj.verbas.sort((a, b) => a.data.localeCompare(b.data));
+          const mats = sObj.vinculos.map(x => x.matricula);
+          sObj.grupos = mats.map(m => ({
+            id: "g_" + m,
+            nome: mats.length > 1 ? `Vínculo ${m} (Separado)` : `Vínculo ${m}`,
+            motivo: mats.length > 1 ? "Acumulação / Revisar" : "Único",
+            matriculas: [m]
+          }));
+        }
+        for (const cpf of Object.keys(map)) {
+          const prev = state.servers[cpf];
+          if (prev) {
+            const manPrev = (prev.afastamentos || []).filter(m => m.manual);
+            map[cpf].afastamentos.push(...manPrev);
+            map[cpf].historico_afastamentos = prev.historico_afastamentos || [];
+            map[cpf].concessoes_manuais = prev.concessoes_manuais || [];
+          } else {
+            map[cpf].historico_afastamentos = [];
+          }
+        }
+        state.servers = map;
+        const first = Object.keys(map)[0];
+        if (first) {
+          state.currentCpf = first;
+          state.activeGroupId = map[first].grupos[0].id;
+        }
+        saveState();
+        alert(`Importação concluída: ${Object.keys(map).length} CPFs carregados.`);
+        render();
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function cleanInjectedTopBanners() {
+      const topbar = document.querySelector("header.topbar");
+      if (!topbar) return;
+      let prev = topbar.previousElementSibling;
+      while (prev) {
+        const cur = prev;
+        prev = cur.previousElementSibling;
+        if (cur.id !== "loginOverlay") {
+          cur.remove();
+        }
+      }
+    }
+    function render() {
+      cleanInjectedTopBanners();
+      renderSticky();
+      renderStep();
+    }
+    render();
+    initFirebase();
+  </script>
+</body>
+</html>
