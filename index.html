@@ -197,7 +197,7 @@
   </style>
 </head>
 <body>
- <div id="loginOverlay" class="login-overlay no-print" style="display:none;">
+  <div id="loginOverlay" class="login-overlay no-print" style="display:none;">
     <div class="login-card">
       <h2>Análise de Férias</h2>
       <p class="muted" style="margin-top:0;">Prefeitura Municipal de Ilhéus — Acesso Restrito</p>
@@ -227,7 +227,7 @@
       <p id="loginErr" style="color:#991b1b;font-size:.82rem;margin:10px 0 0;"></p>
       <p id="loginOk" style="color:#0f5132;font-size:.82rem;margin:6px 0 0;"></p>
     </div>
-  </div>  
+  </div>
   <header class="topbar">
     <div>
       <h1>Análise e Ajuste de Férias — Prefeitura Municipal de Ilhéus</h1>
@@ -275,16 +275,16 @@
   </main>
 
   <script>
-    const STORAGE_KEY = 'ilheus_ferias_v20';
+    const STORAGE_KEY = 'ilheus_ferias_v22';
 
     // === CONFIGURAÇÃO DO FIREBASE (cole aqui as chaves do seu projeto Firebase) ===
     const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyBxqCGtcqfg0aztJQqXW-9tM17V3JyBbnc",
-      authDomain: "analisedeferias.firebaseapp.com",
-      projectId: "analisedeferias",
-      storageBucket: "analisedeferias.firebasestorage.app",
-      messagingSenderId: "418715791202",
-      appId: "1:418715791202:web:99109f66365b6a00fa863b"
+      apiKey: "COLE_SUA_API_KEY",
+      authDomain: "COLE_SEU_PROJETO.firebaseapp.com",
+      projectId: "COLE_SEU_PROJETO",
+      storageBucket: "COLE_SEU_PROJETO.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:000000000000"
     };
     const isFirebaseConfigured = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith("COLE_");
     let fbAuth = null, fbDb = null, currentUser = null, cloudSaveTimer = null;
@@ -302,6 +302,9 @@
       firebase.initializeApp(FIREBASE_CONFIG);
       fbAuth = firebase.auth();
       fbDb = firebase.firestore();
+      try {
+        fbDb.settings({ experimentalForceLongPolling: true, useFetchStreams: false });
+      } catch (e) {}
       fbAuth.onAuthStateChanged(async (user) => {
         currentUser = user;
         const overlay = document.getElementById("loginOverlay");
@@ -324,12 +327,19 @@
     function switchAuthMode(mode) {
       authMode = mode;
       const isSignup = mode === "signup";
-      document.getElementById("tabAuthLogin").className = isSignup ? "secondary" : "";
-      document.getElementById("tabAuthSignup").className = isSignup ? "" : "secondary";
       document.getElementById("signupNameWrap").style.display = isSignup ? "block" : "none";
-      document.getElementById("btnAuthSubmit").textContent = isSignup ? "Criar usuário no Firebase" : "Entrar";
+      document.getElementById("btnAuthSubmit").textContent = isSignup ? "Criar conta" : "Entrar";
+      const tgl = document.getElementById("btnToggleSignup");
+      if (tgl) tgl.textContent = isSignup ? "Voltar ao login" : "Criar conta";
       document.getElementById("loginErr").textContent = "";
       document.getElementById("loginOk").textContent = "";
+      if (isSignup) {
+        const nm = document.getElementById("loginName");
+        if (nm) nm.focus();
+      } else {
+        const em = document.getElementById("loginEmail");
+        if (em) em.focus();
+      }
     }
     async function submitAuth() {
       if (authMode === "signup") return doSignup();
@@ -358,36 +368,67 @@
       const nome = (document.getElementById("loginName")?.value || "").trim();
       const errEl = document.getElementById("loginErr");
       const okEl = document.getElementById("loginOk");
+      const btn = document.getElementById("btnAuthSubmit");
       errEl.textContent = "";
       okEl.textContent = "";
+
       if (!fbAuth) {
         errEl.textContent = "Firebase não configurado. Preencha FIREBASE_CONFIG antes de criar usuários.";
         return;
       }
-      if (!email || pass.length < 6) {
-        errEl.textContent = "Informe um e-mail válido e senha com pelo menos 6 caracteres.";
+      if (!email || !email.includes("@")) {
+        errEl.textContent = "Informe um e-mail válido.";
         return;
       }
+      if (pass.length < 6) {
+        errEl.textContent = "A senha deve ter pelo menos 6 caracteres.";
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Criando conta...";
+      }
+
       try {
         const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
-        if (nome && cred.user) {
-          await cred.user.updateProfile({ displayName: nome });
+        const user = cred?.user;
+        if (nome && user) {
+          await user.updateProfile({ displayName: nome }).catch(() => {});
         }
-        if (fbDb && cred.user) {
-          await fbDb.collection("usuarios_rh").doc(cred.user.uid).set({
-            uid: cred.user.uid,
-            email: cred.user.email,
+        if (fbDb && user) {
+          fbDb.collection("usuarios_rh").doc(user.uid).set({
+            uid: user.uid,
+            email: user.email,
             nome: nome || email,
             perfil: "analista",
             criadoEm: new Date().toISOString()
-          }, { merge: true });
+          }, { merge: true }).catch((e) => console.warn("Aviso ao gravar usuarios_rh:", e));
         }
-        okEl.textContent = "Usuário criado no Firebase! Entrando...";
+        okEl.textContent = "Conta criada com sucesso! Entrando...";
       } catch (e) {
+        console.error("Erro doSignup:", e);
         const code = e?.code || "";
-        if (code === "auth/email-already-in-use") errEl.textContent = "Este e-mail já está cadastrado.";
-        else if (code === "auth/weak-password") errEl.textContent = "Senha fraca: use pelo menos 6 caracteres.";
-        else errEl.textContent = "Não foi possível criar o usuário (" + (code || "erro") + ").";
+        if (code === "auth/email-already-in-use") {
+          errEl.textContent = "Este e-mail já está cadastrado. Clique em 'Voltar ao login' para entrar.";
+        } else if (code === "auth/invalid-email") {
+          errEl.textContent = "E-mail inválido. Verifique a digitação.";
+        } else if (code === "auth/weak-password") {
+          errEl.textContent = "Senha fraca: use pelo menos 6 caracteres.";
+        } else if (code === "auth/operation-not-allowed") {
+          errEl.textContent = "Cadastro por E-mail/senha está desativado no Firebase Console (Authentication → Sign-in method).";
+        } else if (code === "auth/too-many-requests") {
+          errEl.textContent = "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
+        } else if (code === "auth/network-request-failed") {
+          errEl.textContent = "Falha de rede ao conectar ao Firebase. Verifique sua internet ou VPN.";
+        } else {
+          errEl.textContent = "Não foi possível criar a conta (" + (code || e?.message || "erro desconhecido") + ").";
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = authMode === "signup" ? "Criar conta" : "Entrar";
+        }
       }
     }
     async function doResetPassword() {
@@ -417,38 +458,57 @@
       setSaveBadge("Modo local (sem nuvem)");
     }
 
+    function refreshQuickServerSelect() {
+      const sel = document.getElementById("quickServer");
+      if (!sel) return;
+      const cpfs = Object.keys(state.servers || {});
+      if (!cpfs.length) return;
+      sel.innerHTML = cpfs.map(cpf => {
+        const s = state.servers[cpf];
+        const st = s?.status_trabalho ? ` [${s.status_trabalho}]` : "";
+        return `<option value="${cpf}" ${cpf === state.currentCpf ? "selected" : ""}>${s?.nome || cpf}${st}</option>`;
+      }).join("");
+    }
+
     async function loadFromCloud() {
       if (!fbDb || !currentUser) return;
       try {
         const snap = await fbDb.collection("servidores_ferias").get();
         if (!snap.empty) {
           const cloudMap = {};
-          snap.forEach(doc => { cloudMap[doc.id] = doc.data(); });
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            const cpfKey = d.cpf || doc.id;
+            cloudMap[cpfKey] = Object.assign({ cpf: cpfKey }, d);
+          });
+          // Nuvem é a fonte principal para todos os usuários; mantém apenas CPFs locais que ainda não existem na nuvem
+          const localOnly = {};
           for (const cpf of Object.keys(state.servers || {})) {
-            const localSrv = state.servers[cpf];
-            const cloudSrv = cloudMap[cpf];
-            if (localSrv && cloudSrv) {
-              const localMan = (localSrv.afastamentos || []).filter(m => m.manual);
-              const cloudIds = new Set((cloudSrv.afastamentos || []).map(m => m.id));
-              cloudSrv.afastamentos = [...(cloudSrv.afastamentos || []), ...localMan.filter(m => !cloudIds.has(m.id))];
-              if ((localSrv.historico_afastamentos || []).length > (cloudSrv.historico_afastamentos || []).length) {
-                cloudSrv.historico_afastamentos = localSrv.historico_afastamentos;
-              }
+            if (!cloudMap[cpf] && !DEFAULT_SERVERS[cpf]) {
+              localOnly[cpf] = state.servers[cpf];
             }
           }
-          state.servers = Object.assign({}, state.servers, cloudMap);
+          state.servers = Object.assign({}, cloudMap, localOnly);
           if (!state.servers[state.currentCpf]) {
             const first = Object.keys(cloudMap)[0];
             state.currentCpf = first;
-            state.activeGroupId = cloudMap[first].grupos?.[0]?.id || "";
+            state.activeGroupId = cloudMap[first]?.grupos?.[0]?.id || "";
+          } else {
+            const curSrv = state.servers[state.currentCpf];
+            if (!curSrv.grupos?.some(g => g.id === state.activeGroupId)) {
+              state.activeGroupId = curSrv.grupos?.[0]?.id || "";
+            }
           }
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state.servers));
+          refreshQuickServerSelect();
           setSaveBadge("Sincronizado ✓");
           render();
         } else {
           setSaveBadge("Nuvem vazia (pronto para salvar)");
+          refreshQuickServerSelect();
         }
       } catch (e) {
+        console.error("loadFromCloud error:", e);
         setSaveBadge("Erro ao ler nuvem (usando local)");
       }
     }
@@ -463,7 +523,7 @@
             updatedAt: new Date().toISOString(),
             updatedBy: currentUser.email
           });
-          await fbDb.collection("servidores_ferias").doc(cpf).set(payload, { merge: true });
+          await fbDb.collection("servidores_ferias").doc(cpf).set(payload);
           const hm = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
           setSaveBadge(`Salvo na nuvem (${hm})`);
         } catch (e) {
@@ -1475,7 +1535,27 @@
           state.activeGroupId = map[first].grupos[0].id;
         }
         saveState();
-        alert(`Importação concluída: ${Object.keys(map).length} CPFs carregados.`);
+        refreshQuickServerSelect();
+        if (fbDb && currentUser) {
+          setSaveBadge("Enviando base para a nuvem...");
+          const cpfsAll = Object.keys(map);
+          let enviados = 0;
+          for (let i = 0; i < cpfsAll.length; i += 400) {
+            const batch = fbDb.batch();
+            const chunk = cpfsAll.slice(i, i + 400);
+            for (const c of chunk) {
+              const ref = fbDb.collection("servidores_ferias").doc(c);
+              batch.set(ref, Object.assign({}, map[c], {
+                updatedAt: new Date().toISOString(),
+                updatedBy: currentUser.email
+              }));
+            }
+            await batch.commit();
+            enviados += chunk.length;
+          }
+          setSaveBadge(`Nuvem atualizada (${enviados} CPFs) ✓`);
+        }
+        alert(`Importação concluída: ${Object.keys(map).length} CPFs carregados${fbDb && currentUser ? " e salvos na nuvem para todos os usuários" : ""}.`);
         render();
       };
       reader.readAsArrayBuffer(file);
@@ -1495,6 +1575,7 @@
     }
     function render() {
       cleanInjectedTopBanners();
+      refreshQuickServerSelect();
       renderSticky();
       renderStep();
     }
