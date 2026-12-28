@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Análise de Férias — Prefeitura Municipal de Ilhéus teste 3</title>
+  <title>Análise de Férias — Prefeitura Municipal de Ilhéus</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Firebase Compat SDK (Auth + Firestore) -->
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -202,7 +202,7 @@
       <h2>Análise de Férias</h2>
       <p class="muted" style="margin-top:0;">Prefeitura Municipal de Ilhéus — Acesso Restrito</p>
 
-      <div id="signupNameWrap" style="display:flex;">
+      <div id="signupNameWrap" style="display:none;">
         <label class="muted">Nome / Matrícula (opcional)</label>
         <input id="loginName" type="text" placeholder="Ex.: Elisângela — RH" />
       </div>
@@ -230,7 +230,7 @@
   </div>
   <header class="topbar">
     <div>
-      <h1>Análise e Ajuste de Férias — Prefeitura Municipal de Ilhéus teste 2</h1>
+      <h1>Análise e Ajuste de Férias — Prefeitura Municipal de Ilhéus Teste 4</h1>
       <small>Fluxo em 5 etapas • Regra dos 365 dias • Datas formatadas e motivo completo</small>
     </div>
     <div class="controls no-print">
@@ -1432,7 +1432,7 @@
       const file = ev.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
         const ws = wb.Sheets["HISTORICO"] || wb.Sheets[wb.SheetNames[0]];
         const rawRows = XLSX.utils.sheet_to_json(ws, { range: 1, header: 1, defval: "" });
