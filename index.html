@@ -275,18 +275,17 @@
   </main>
 
   <script>
-    const STORAGE_KEY = 'ilheus_ferias_v22';
+    const STORAGE_KEY = 'ilheus_ferias_v21';
 
     // === CONFIGURAÇÃO DO FIREBASE (cole aqui as chaves do seu projeto Firebase) ===
     const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyBxqCGtcqfg0aztJQqXW-9tM17V3JyBbnc",
-      authDomain: "analisedeferias.firebaseapp.com",
-      projectId: "analisedeferias",
-      storageBucket: "analisedeferias.firebasestorage.app",
-      messagingSenderId: "418715791202",
-      appId: "1:418715791202:web:99109f66365b6a00fa863b",
-      measurementId: "G-VDSEEMLGD2"
-    }
+      apiKey: "COLE_SUA_API_KEY",
+      authDomain: "COLE_SEU_PROJETO.firebaseapp.com",
+      projectId: "COLE_SEU_PROJETO",
+      storageBucket: "COLE_SEU_PROJETO.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:000000000000"
+    };
     const isFirebaseConfigured = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith("COLE_");
     let fbAuth = null, fbDb = null, currentUser = null, cloudSaveTimer = null;
 
@@ -303,9 +302,6 @@
       firebase.initializeApp(FIREBASE_CONFIG);
       fbAuth = firebase.auth();
       fbDb = firebase.firestore();
-      try {
-        fbDb.settings({ experimentalForceLongPolling: true, useFetchStreams: false });
-      } catch (e) {}
       fbAuth.onAuthStateChanged(async (user) => {
         currentUser = user;
         const overlay = document.getElementById("loginOverlay");
@@ -334,13 +330,6 @@
       if (tgl) tgl.textContent = isSignup ? "Voltar ao login" : "Criar conta";
       document.getElementById("loginErr").textContent = "";
       document.getElementById("loginOk").textContent = "";
-      if (isSignup) {
-        const nm = document.getElementById("loginName");
-        if (nm) nm.focus();
-      } else {
-        const em = document.getElementById("loginEmail");
-        if (em) em.focus();
-      }
     }
     async function submitAuth() {
       if (authMode === "signup") return doSignup();
@@ -369,67 +358,36 @@
       const nome = (document.getElementById("loginName")?.value || "").trim();
       const errEl = document.getElementById("loginErr");
       const okEl = document.getElementById("loginOk");
-      const btn = document.getElementById("btnAuthSubmit");
       errEl.textContent = "";
       okEl.textContent = "";
-
       if (!fbAuth) {
         errEl.textContent = "Firebase não configurado. Preencha FIREBASE_CONFIG antes de criar usuários.";
         return;
       }
-      if (!email || !email.includes("@")) {
-        errEl.textContent = "Informe um e-mail válido.";
+      if (!email || pass.length < 6) {
+        errEl.textContent = "Informe um e-mail válido e senha com pelo menos 6 caracteres.";
         return;
       }
-      if (pass.length < 6) {
-        errEl.textContent = "A senha deve ter pelo menos 6 caracteres.";
-        return;
-      }
-
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Criando conta...";
-      }
-
       try {
         const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
-        const user = cred?.user;
-        if (nome && user) {
-          await user.updateProfile({ displayName: nome }).catch(() => {});
+        if (nome && cred.user) {
+          await cred.user.updateProfile({ displayName: nome });
         }
-        if (fbDb && user) {
-          fbDb.collection("usuarios_rh").doc(user.uid).set({
-            uid: user.uid,
-            email: user.email,
+        if (fbDb && cred.user) {
+          await fbDb.collection("usuarios_rh").doc(cred.user.uid).set({
+            uid: cred.user.uid,
+            email: cred.user.email,
             nome: nome || email,
             perfil: "analista",
             criadoEm: new Date().toISOString()
-          }, { merge: true }).catch((e) => console.warn("Aviso ao gravar usuarios_rh:", e));
+          }, { merge: true });
         }
-        okEl.textContent = "Conta criada com sucesso! Entrando...";
+        okEl.textContent = "Usuário criado no Firebase! Entrando...";
       } catch (e) {
-        console.error("Erro doSignup:", e);
         const code = e?.code || "";
-        if (code === "auth/email-already-in-use") {
-          errEl.textContent = "Este e-mail já está cadastrado. Clique em 'Voltar ao login' para entrar.";
-        } else if (code === "auth/invalid-email") {
-          errEl.textContent = "E-mail inválido. Verifique a digitação.";
-        } else if (code === "auth/weak-password") {
-          errEl.textContent = "Senha fraca: use pelo menos 6 caracteres.";
-        } else if (code === "auth/operation-not-allowed") {
-          errEl.textContent = "Cadastro por E-mail/senha está desativado no Firebase Console (Authentication → Sign-in method).";
-        } else if (code === "auth/too-many-requests") {
-          errEl.textContent = "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.";
-        } else if (code === "auth/network-request-failed") {
-          errEl.textContent = "Falha de rede ao conectar ao Firebase. Verifique sua internet ou VPN.";
-        } else {
-          errEl.textContent = "Não foi possível criar a conta (" + (code || e?.message || "erro desconhecido") + ").";
-        }
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = authMode === "signup" ? "Criar conta" : "Entrar";
-        }
+        if (code === "auth/email-already-in-use") errEl.textContent = "Este e-mail já está cadastrado.";
+        else if (code === "auth/weak-password") errEl.textContent = "Senha fraca: use pelo menos 6 caracteres.";
+        else errEl.textContent = "Não foi possível criar o usuário (" + (code || "erro") + ").";
       }
     }
     async function doResetPassword() {
